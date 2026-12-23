@@ -1,7 +1,11 @@
+.env
 .env.*
 !.env.example
 
 node_modules/
-dist/*
-logs/*
-temp/*
+dist/
+backups/
+
+# Written by version 1, and may contain database passwords
+logs/
+temp/

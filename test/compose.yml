@@ -1,0 +1,55 @@
+# Throwaway servers for the tests. No ports are published and the network has
+# no way out, so the tests can't reach a real database.
+name: db-backup-test
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: admin-password
+    tmpfs: /var/lib/postgresql/data
+    networks: [isolated]
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
+      retries: 60
+
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: admin-password
+    tmpfs: [/data/db, /data/configdb]
+    networks: [isolated]
+    healthcheck:
+      # The setup server listens on localhost only, so check the real address.
+      test: mongosh --quiet --host "$$(hostname)" --eval "db.hello().ok"
+      interval: 2s
+      retries: 60
+
+  s3:
+    image: versity/versitygw:v1.12.0
+    environment:
+      ROOT_ACCESS_KEY: test-access-key
+      ROOT_SECRET_KEY: test-secret-key
+    command: [--port, ":7070", posix, /data]
+    tmpfs: /data
+    networks: [isolated]
+
+  tests:
+    build:
+      context: ..
+      dockerfile: test/Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      s3: { condition: service_started }
+    environment:
+      AWS_ENDPOINT_URL_S3: http://s3:7070
+      AWS_ACCESS_KEY_ID: test-access-key
+      AWS_SECRET_ACCESS_KEY: test-secret-key
+      AWS_REGION: us-east-1
+    networks: [isolated]
+
+networks:
+  isolated:
+    internal: true
