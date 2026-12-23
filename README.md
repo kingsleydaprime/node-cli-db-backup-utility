@@ -1,137 +1,77 @@
 # Database Backup Utility
 
-A powerful and flexible database backup utility that supports multiple database types and storage options. Built with TypeScript and follows object-oriented programming principles.
+A small command line tool that makes full backups of PostgreSQL and MongoDB databases, saves them to a local folder or Amazon S3, and restores them.
 
-## Features
+It runs the databases' own tools (`pg_dump`, `mongodump` and so on) and adds one command for both databases, S3 storage, and checks that stop a bad restore before it starts.
 
-- Support for multiple database types (MongoDB, MySQL, PostgreSQL, SQLite)
-- Multiple backup types (full, incremental, differential)
-- Compression of backup files
-- Multiple storage options (Local filesystem, AWS S3)
-- Backup scheduling
-- Logging and monitoring
-- Slack notifications
-- Restore capabilities
+## Requirements
+
+- Node.js 22.18 or newer
+- For PostgreSQL: `pg_dump`, `pg_restore` and `psql`, the same version as your server or newer
+- For MongoDB: `mongodump` and `mongorestore`, from the [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/installation/)
 
 ## Installation
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/database-backup-utility.git
-
-# Install dependencies
+git clone https://github.com/kingsleydaprime/node-cli-db-backup-utility.git
+cd node-cli-db-backup-utility
 yarn install
-
-# Build the project
 yarn build
-```
-
-## Configuration
-
-Create a `.env` file in the root directory with the following variables:
-
-```env
-# Database Configuration
-DB_HOST=localhost
-DB_PORT=27017
-DB_USERNAME=admin
-DB_PASSWORD=password
-DB_NAME=mydb
-
-# AWS Configuration (if using S3)
-AWS_ACCESS_KEY_ID=your_access_key
-AWS_SECRET_ACCESS_KEY=your_secret_key
-AWS_REGION=us-east-1
-
-# Slack Configuration (optional)
-SLACK_WEBHOOK_URL=your_slack_webhook_url
 ```
 
 ## Usage
 
-### Command Line Interface
-
-The utility provides a CLI for performing backups and restores:
+Put the password in `DB_PASSWORD`, either in the environment or in a `.env` file in the current folder (see `.env.example`). There is no password option, because other users on the machine can read command line arguments.
 
 ```bash
-# Perform a backup
-yarn backup --type full --database mongodb --host localhost --port 27017 --username admin --password password --name mydb --compress --storage local --storage-path ./backups
+# Back up to a local folder. Prints the path of the new backup.
+node dist/cli.js backup --db postgres --user admin --name shop --to ./backups
 
-# Restore from backup
-yarn restore --database mongodb --host localhost --port 27017 --username admin --password password --name mydb --file ./backups/backup.gz
+# Back up to S3
+node dist/cli.js backup --db mongodb --user admin --name shop --to s3://my-bucket/shop
+
+# Restore, using the path that the backup printed
+node dist/cli.js restore --db postgres --user admin --name shop_restored --from ./backups/shop-2026-01-31T09-00-00-000Z.dump
 ```
 
-### Backup Options
+| Option | Meaning |
+| --- | --- |
+| `--db` | `postgres` or `mongodb` (required) |
+| `--name` | Database name (required) |
+| `--host` | Database host, `localhost` by default |
+| `--port` | Database port, 5432 or 27017 by default |
+| `--user` | Database user |
+| `--auth-db` | MongoDB only: the database the user was created in, `admin` by default |
+| `--to` | `backup` only: a local folder or `s3://bucket/prefix` (required) |
+| `--from` | `restore` only: a local file or `s3://bucket/key` (required) |
 
-- `--type`: Backup type (full|incremental|differential)
-- `--database`: Database type (mongodb|mysql|postgresql|sqlite)
-- `--host`: Database host
-- `--port`: Database port
-- `--username`: Database username
-- `--password`: Database password
-- `--name`: Database name
-- `--compress`: Compress backup file
-- `--storage`: Storage type (local|s3)
-- `--storage-path`: Storage path or bucket name
-- `--aws-access-key`: AWS access key ID
-- `--aws-secret-key`: AWS secret access key
-- `--aws-region`: AWS region
-- `--slack-webhook`: Slack webhook URL for notifications
+S3 uses the standard AWS settings: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`, or your `~/.aws` files.
 
-### Restore Options
+### Backups
 
-- `--database`: Database type (mongodb|mysql|postgresql|sqlite)
-- `--host`: Database host
-- `--port`: Database port
-- `--username`: Database username
-- `--password`: Database password
-- `--name`: Database name
-- `--file`: Backup file path
-- `--overwrite`: Overwrite existing data
+Each backup is one compressed file, with a small `.json` file next to it that holds its checksum. **Keep the two together**: restore needs both.
 
-## Project Structure
+A backup is built on your disk before it is uploaded to S3. Set `TMPDIR` if your temporary folder is too small.
 
-```
-src/
-├── backup/
-├── core/
-│   └── database.connection.ts
-├── databases/
-│   └── mongodb.connection.ts
-├── interfaces/
-│   ├── database.interface.ts
-│   └── storage.interface.ts
-├── restore/
-├── services/
-│   └── backup.service.ts
-├── storage/
-│   ├── local.storage.ts
-│   └── s3.storage.ts
-├── utils/
-│   └── logger.ts
-└── cli.ts
+### Restoring
+
+Restore only works on an **empty database**, so it can never overwrite data. It also checks the database type and the checksum before writing anything.
+
+- **PostgreSQL:** create the database first with `createdb`. If a restore fails, nothing is changed.
+- **MongoDB:** the database is created for you. If a restore fails, it may be partly filled, so drop it before trying again.
+
+## Limits
+
+- Backups contain one database. Users and roles are not included, and PostgreSQL owners and grants are not restored.
+- MongoDB backups are not a snapshot of one moment. Pause writes during the backup if collections must agree with each other.
+- MongoDB connections are to a single host, without TLS or `mongodb+srv://` addresses, so MongoDB Atlas is not supported.
+
+## Tests
+
+You need Docker, but not the database tools.
+
+```bash
+yarn test
 ```
 
-## Development
-
-### Adding New Database Support
-
-1. Create a new connection class in `src/databases/` that extends `BaseDatabaseConnection`
-2. Implement the required methods: `connect()`, `disconnect()`, `test()`, `backup()`, and `restore()`
-
-### Adding New Storage Provider
-
-1. Create a new storage provider class in `src/storage/` that implements `StorageProvider`
-2. Implement the required methods: `upload()`, `download()`, `delete()`, and `list()`
-
-## Contributing
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
+This starts throwaway PostgreSQL, MongoDB and S3-compatible servers on a network with no outside access. For each database and storage type, it backs up, wipes, restores and compares the data. It has not been tested against Amazon's own S3.
