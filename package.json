@@ -1,5 +1,5 @@
 {
-  "name": "express-database-backup-utility",
+  "name": "node-cli-db-backup-utility",
   "version": "2.0.0",
   "description": "Full backup and restore for PostgreSQL and MongoDB, saved locally or to S3",
   "main": "dist/cli.js",
